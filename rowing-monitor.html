@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Row Target</title>
+<meta name="theme-color" content="#0d1117">
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --text: #e6edf3; --muted: #8b949e; --line: #30363d;
+    --good: #3fb950; --warn: #d29922; --bad: #f85149; --accent: #58a6ff;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { touch-action: manipulation; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  main { max-width: 520px; margin: 0 auto;
+         padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+                  max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  .panel { background: var(--panel); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+
+  /* top bar */
+  .topbar { display: flex; align-items: center; gap: 8px; padding: 10px; }
+  #status { flex: 1; font-size: .85rem; color: var(--muted); min-width: 0;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  button { font-size: 1rem; min-height: 44px; padding: 10px 14px; border-radius: 10px; border: 0;
+           cursor: pointer; background: var(--accent); color: #000; font-weight: 600; }
+  button.secondary { background: var(--line); color: var(--text); }
+  button.icon { width: 44px; padding: 0; font-size: 1.3rem; }
+
+  /* settings */
+  #settings[hidden] { display: none; }
+  .form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .form .full { grid-column: 1 / -1; }
+  label { display: flex; flex-direction: column; font-size: .8rem; color: var(--muted); gap: 4px; }
+  label.check { flex-direction: row; align-items: center; gap: 10px; font-size: 1rem; color: var(--text); }
+  input[type=number], input[type=time] {
+    font-size: 16px; /* >=16px stops iOS from zooming in */
+    width: 100%; min-height: 44px; padding: 8px 10px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  input[type=checkbox] { width: 24px; height: 24px; flex: none; }
+  .help { color: var(--muted); font-size: .85rem; margin: 0; }
+  .fix { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+
+  /* hero */
+  .hero { text-align: center; padding: 18px 12px 14px; }
+  .hero .label { color: var(--muted); font-size: .9rem; text-transform: uppercase; letter-spacing: .08em; }
+  .hero .big { font-size: clamp(4rem, 25vw, 9rem); font-weight: 800; line-height: 1;
+               font-variant-numeric: tabular-nums; margin: 6px 0; letter-spacing: -.02em; }
+  .hero .big.dist { font-size: clamp(3rem, 19vw, 7rem); white-space: nowrap; }
+  .hero .big small { font-size: .4em; font-weight: 600; margin-left: .1em; }
+  .hero .sub { font-size: 1.15rem; }
+  .hero .note { font-size: .85rem; color: var(--muted); margin-top: 6px; }
+  .hero button { margin-top: 12px; width: 100%; }
+  .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 14px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+
+  /* stat tiles: always 2 columns on a phone */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tile { background: var(--panel); border-radius: 14px; padding: 10px 12px; }
+  .tile .k { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; }
+  .tile .v { font-size: clamp(1.4rem, 7.5vw, 2rem); font-weight: 700; font-variant-numeric: tabular-nums;
+             margin-top: 2px; white-space: nowrap; }
+  .footer { text-align: center; color: var(--muted); font-size: .9rem; margin: 10px 0; }
+
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td, th { text-align: left; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: .8rem; }
+  #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+</style>
+</head>
+<body>
+<canvas id="confetti"></canvas>
+<main>
+  <div class="panel topbar">
+    <button id="connectBtn">Connect</button>
+    <div id="status">Not connected</div>
+    <button id="demoBtn" class="secondary">Demo</button>
+    <button id="settingsBtn" class="secondary icon" aria-label="Settings">⚙</button>
+  </div>
+
+  <div class="panel" id="settings">
+    <div class="form">
+      <label>Target (m)<input id="target" type="number" inputmode="numeric" value="8000" step="100" min="1"></label>
+      <label>Interval (min)<input id="lenMin" type="number" inputmode="numeric" value="60" step="5" min="1"></label>
+      <label class="full">First interval starts<input id="startTime" type="time" value="10:00"></label>
+      <label class="check full"><input id="autoReset" type="checkbox" checked> Reset automatically at the next interval</label>
+      <button id="applyBtn" class="full">Apply &amp; start</button>
+      <p class="help full">The needed pace includes a 5% time buffer for switching rowers. Meters before the start time are warm-up and don't count.</p>
+      <div class="fix full">
+        <label>Correct interval distance (m)<input id="fixDist" type="number" inputmode="numeric" step="1" min="0"></label>
+        <button id="fixBtn" class="secondary">Set</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel hero">
+    <div class="label" id="heroLabel">Needed pace / 500 m</div>
+    <div class="big" id="heroBig">–:–</div>
+    <div class="sub" id="heroSub">Set the target and press "Apply &amp; start".</div>
+    <div class="note" id="heroNote"></div>
+    <button id="nextBtn" hidden>Start next interval now</button>
+    <div class="bar"><div id="progress"></div></div>
+  </div>
+
+  <div class="grid">
+    <div class="tile"><div class="k">This interval</div><div class="v" id="dist">0 m</div></div>
+    <div class="tile"><div class="k">Remaining</div><div class="v" id="remaining">–</div></div>
+    <div class="tile"><div class="k">Time left</div><div class="v" id="timeLeft">–</div></div>
+    <div class="tile"><div class="k">Current pace</div><div class="v" id="curPace">–</div></div>
+    <div class="tile"><div class="k">Projected</div><div class="v" id="projected">–</div></div>
+    <div class="tile"><div class="k">Stroke rate</div><div class="v" id="spm">–</div></div>
+  </div>
+  <div class="footer">Total today: <b id="totalAll">0 m</b></div>
+
+  <div class="panel" id="historyPanel" hidden>
+    <table>
+      <thead><tr><th>Interval</th><th>Distance</th><th>Target</th><th></th></tr></thead>
+      <tbody id="history"></tbody>
+    </table>
+  </div>
+</main>
+
+<script>
+// ---------- Concept2 PM5 BLE (PM5 Bluetooth Smart Interface Definition) ----------
+const uuid = s => `ce06${s}-43e5-11e4-916c-0800200c9a66`;
+const PM_INFO_SERVICE = uuid('0010'), PM_CONTROL_SERVICE = uuid('0020'), PM_ROWING_SERVICE = uuid('0030');
+const GENERAL_STATUS = uuid('0031'), ADDITIONAL_STATUS = uuid('0032'), SAMPLE_RATE = uuid('0034');
+
+const $ = id => document.getElementById(id);
+const MIN = 60000;
+
+// ---------- state ----------
+const DEFAULT_CFG = { target: 8000, lenMin: 60, startTime: '10:00', autoReset: true };
+const SWITCH_BUFFER = 0.05;  // assume ~5% of the time is lost switching rowers
+let state = {
+  cfg: { ...DEFAULT_CFG },
+  anchor: null,       // epoch ms when interval 0 starts
+  idx: null,          // current interval index (null = not initialised)
+  baseline: 0,        // total() at the start of the current interval
+  celebrated: false, reachedAt: null,
+  history: [],        // { start, dist, target }
+  offset: 0, lastRaw: 0,  // total distance = offset + lastRaw (survives PM5 resets)
+};
+let live = { pace: null, spm: null, lastUpdate: 0 };
+let device = null, demoTimer = null;
+
+function save() { try { localStorage.setItem('rowTarget2', JSON.stringify(state)); } catch {} }
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem('rowTarget2'));
+    if (s) state = { ...state, ...s, cfg: { ...DEFAULT_CFG, ...s.cfg } };
+  } catch {}
+}
+const total = () => state.offset + state.lastRaw;
+
+// ---------- formatting ----------
+function fmtPace(sec) {
+  if (!isFinite(sec) || sec <= 0) return '–:–';
+  const m = Math.floor(sec / 60), s = sec - m * 60;
+  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
+}
+function fmtDur(ms) {
+  ms = Math.max(0, ms);
+  const t = Math.round(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+  return h ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}` : `${m}:${String(s).padStart(2,'0')}`;
+}
+const fmtM = m => `${Math.round(m).toLocaleString()} m`;
+const fmtClock = ms => new Date(ms).toTimeString().slice(0, 5);
+
+// ---------- distance input ----------
+function onRawDistance(raw) {
+  if (raw < state.lastRaw - 5) state.offset += state.lastRaw;  // PM5 reset: keep counted meters
+  state.lastRaw = raw;
+  live.lastUpdate = Date.now();
+  save();
+}
+
+// ---------- BLE ----------
+const setStatus = t => { $('status').textContent = t; };
+
+async function connect() {
+  requestWakeLock();
+  if (!navigator.bluetooth) {
+    setStatus('No Web Bluetooth. Use Chrome on Android, or Bluefy on iPhone.');
+    return;
+  }
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'PM5' }],
+      optionalServices: [PM_INFO_SERVICE, PM_CONTROL_SERVICE, PM_ROWING_SERVICE],
+    });
+    device.addEventListener('gattserverdisconnected', onDisconnect);
+    await setupGatt();
+  } catch (e) { setStatus('Connect failed: ' + e.message); }
+}
+
+async function setupGatt() {
+  setStatus(`Connecting to ${device.name}…`);
+  const server = await device.gatt.connect();
+  const svc = await server.getPrimaryService(PM_ROWING_SERVICE);
+  try { await (await svc.getCharacteristic(SAMPLE_RATE)).writeValue(new Uint8Array([1])); } catch {}
+
+  const gen = await svc.getCharacteristic(GENERAL_STATUS);
+  gen.addEventListener('characteristicvaluechanged', e => {
+    const d = e.target.value;
+    onRawDistance((d.getUint8(3) | (d.getUint8(4) << 8) | (d.getUint8(5) << 16)) / 10);  // 0.1 m
+  });
+  await gen.startNotifications();
+
+  const add = await svc.getCharacteristic(ADDITIONAL_STATUS);
+  add.addEventListener('characteristicvaluechanged', e => {
+    const d = e.target.value;
+    live.spm = d.getUint8(5);
+    const pace = d.getUint16(7, true) / 100;  // 0.01 s per 500 m
+    live.pace = pace > 0 && pace < 600 ? pace : null;
+  });
+  await add.startNotifications();
+  setStatus(`Connected: ${device.name}`);
+}
+
+async function onDisconnect() {
+  setStatus('Disconnected – reconnecting…');
+  for (let i = 0; i < 30 && device && !device.gatt.connected; i++) {
+    try { await setupGatt(); return; } catch { await new Promise(r => setTimeout(r, 2000)); }
+  }
+  if (!device.gatt.connected) setStatus('Disconnected. Press "Connect PM5".');
+}
+
+function toggleDemo() {
+  requestWakeLock();
+  if (demoTimer) { clearInterval(demoTimer); demoTimer = null; setStatus('Demo stopped.'); return; }
+  let raw = state.lastRaw;
+  demoTimer = setInterval(() => {
+    const speed = 4.2 + Math.random() * 0.6;
+    raw += speed * 0.5 * 20;   // 20x speed so you can watch an interval fill up
+    onRawDistance(raw);
+    live.pace = 500 / speed; live.spm = 26 + Math.round(Math.random() * 4);
+  }, 500);
+  setStatus('Demo running (fake data, 20× fast).');
+}
+
+// ---------- keep screen on ----------
+let wakeLock = null;
+async function requestWakeLock() {
+  try { if ('wakeLock' in navigator && !wakeLock) {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+  } } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWakeLock(); });
+
+// ---------- settings ----------
+function readCfg() {
+  return {
+    target: Math.max(1, Number($('target').value) || DEFAULT_CFG.target),
+    lenMin: Math.max(1, Number($('lenMin').value) || 60),
+    startTime: $('startTime').value || '10:00',
+    autoReset: $('autoReset').checked,
+  };
+}
+function writeCfg(c) {
+  $('target').value = c.target; $('lenMin').value = c.lenMin; $('startTime').value = c.startTime;
+  $('autoReset').checked = c.autoReset;
+}
+// The occurrence of HH:MM closest to now (handles events around midnight).
+function anchorFromTime(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  const d = new Date(); d.setHours(h, m, 0, 0);
+  let t = d.getTime();
+  if (t - Date.now() > 12 * 60 * MIN) t -= 24 * 60 * MIN;
+  if (Date.now() - t > 12 * 60 * MIN) t += 24 * 60 * MIN;
+  return t;
+}
+
+function apply() {
+  requestWakeLock();
+  if (state.anchor && state.history.length && !confirm('Restart and clear the interval history?')) return;
+  state.cfg = readCfg();
+  state.anchor = anchorFromTime(state.cfg.startTime);
+  state.idx = null; state.history = []; state.celebrated = false; state.reachedAt = null;
+  state.baseline = total();
+  save();
+  if (Date.now() >= state.anchor) $('settings').hidden = true;
+}
+
+function fixDistance() {
+  const v = Number($('fixDist').value);
+  if (!isFinite(v) || v < 0 || $('fixDist').value === '') return;
+  state.baseline = total() - v;
+  state.celebrated = v >= state.cfg.target; // don't re-trigger confetti for manual fixes
+  save(); $('fixDist').value = '';
+}
+
+function finishInterval(start) {
+  state.history.push({ start, dist: total() - state.baseline, target: state.cfg.target });
+  state.baseline = total();
+  state.celebrated = false; state.reachedAt = null;
+}
+
+function startNextNow() {   // manual mode: begin a fresh interval right now
+  const len = state.cfg.lenMin * MIN;
+  finishInterval(state.anchor + state.idx * len);
+  state.anchor = Date.now(); state.idx = 0;
+  save();
+}
+
+// ---------- interval bookkeeping ----------
+function updateInterval(now) {
+  if (!state.anchor) return;
+  const len = state.cfg.lenMin * MIN;
+  if (now < state.anchor) { state.idx = -1; state.baseline = total(); return; }  // warm-up
+  let idx = Math.floor((now - state.anchor) / len);
+  // manual mode: stay in the current interval until "Start next interval now" is pressed
+  if (!state.cfg.autoReset && state.idx !== null && state.idx >= 0) idx = state.idx;
+  if (state.idx === null || state.idx < 0) { state.idx = idx; save(); return; }
+  if (idx > state.idx) {
+    finishInterval(state.anchor + state.idx * len);
+    state.idx = idx; save();
+  }
+}
+
+// ---------- render ----------
+function render() {
+  const now = Date.now();
+  updateInterval(now);
+  const cfg = state.cfg, len = cfg.lenMin * MIN;
+
+  const fresh = now - live.lastUpdate < 5000;
+  $('curPace').textContent = fresh && live.pace ? fmtPace(live.pace) : '–';
+  $('spm').textContent = fresh && live.spm ? live.spm : '–';
+  $('totalAll').textContent = fmtM(total());
+  renderHistory();
+
+  const hero = { label: $('heroLabel'), big: $('heroBig'), sub: $('heroSub'), note: $('heroNote') };
+  hero.big.className = 'big'; hero.note.textContent = ''; $('nextBtn').hidden = true;
+
+  if (!state.anchor) return;
+
+  // before start: countdown
+  if (state.idx < 0) {
+    hero.label.textContent = 'Starts in';
+    hero.big.textContent = fmtDur(state.anchor - now);
+    hero.sub.textContent = `${fmtM(cfg.target)} in ${cfg.lenMin} min, from ${fmtClock(state.anchor)}`;
+    hero.note.textContent = 'Warm-up meters are not counted.';
+    $('dist').textContent = '0 m'; $('remaining').textContent = fmtM(cfg.target);
+    $('timeLeft').textContent = fmtDur(len); $('projected').textContent = '–';
+    $('progress').style.width = '0';
+    return;
+  }
+
+  const start = state.anchor + state.idx * len, end = start + len;
+  const dist = total() - state.baseline;
+  const remDist = Math.max(0, cfg.target - dist);
+  const remMs = end - now;
+  const over = remMs <= 0;
+
+  $('dist').textContent = fmtM(dist);
+  $('remaining').textContent = remDist > 0 ? fmtM(remDist) : `+${fmtM(dist - cfg.target)}`;
+  $('remaining').className = 'v' + (remDist > 0 ? '' : ' good');
+  $('timeLeft').textContent = fmtDur(remMs);
+  $('progress').style.width = Math.min(100, dist / cfg.target * 100) + '%';
+  $('progress').style.background = remDist > 0 ? 'var(--accent)' : 'var(--good)';
+
+  // projection based on the interval's wall-clock average (switches included automatically)
+  const elapsedMs = Math.min(now, end) - start;
+  if (elapsedMs > 30000 && dist > 0) {
+    const proj = dist / elapsedMs * len;
+    $('projected').textContent = fmtM(proj);
+    $('projected').className = 'v ' + (proj >= cfg.target ? 'good' : 'bad');
+  } else $('projected').textContent = '–';
+
+  // target reached → celebrate once
+  if (!state.celebrated && dist >= cfg.target) {
+    state.celebrated = true; state.reachedAt = now; save();
+    celebrate();
+  }
+
+  if (over) {   // only reachable in manual mode (auto mode rolls over)
+    const ok = dist >= cfg.target;
+    hero.label.textContent = 'Interval finished';
+    hero.big.innerHTML = `${Math.round(dist).toLocaleString()}<small>m</small>`;
+    hero.big.classList.add('dist', ok ? 'good' : 'bad');
+    hero.sub.textContent = ok ? `Target reached 🎉 +${fmtM(dist - cfg.target)}` : `${fmtM(remDist)} short`;
+    $('nextBtn').hidden = false;
+    return;
+  }
+
+  if (remDist <= 0) {
+    hero.label.textContent = 'Target reached 🎉';
+    hero.big.innerHTML = `${Math.round(dist).toLocaleString()}<small>m</small>`;
+    hero.big.classList.add('dist', 'good');
+    const at = state.reachedAt ? ` after ${fmtDur(state.reachedAt - start)}` : '';
+    hero.sub.textContent = `+${fmtM(dist - cfg.target)} extra${at}. Keep going!`;
+    return;
+  }
+
+  // required pace, with a small buffer for time lost switching rowers
+  const rowSec = remMs / 1000 * (1 - SWITCH_BUFFER);
+  hero.label.textContent = 'Needed pace / 500 m';
+  const req = 500 * rowSec / remDist;
+  hero.big.textContent = fmtPace(req);
+  if (fresh && live.pace) {
+    const diff = req - live.pace;   // > 0: rowing faster than needed
+    hero.big.classList.add(diff >= 2 ? 'good' : diff >= -2 ? 'warn' : 'bad');
+    hero.sub.textContent = diff >= 0
+      ? `${diff.toFixed(1)} s/500m faster than needed`
+      : `Go ${(-diff).toFixed(1)} s/500m faster!`;
+  } else {
+    hero.sub.textContent = `${fmtM(remDist)} in ${fmtDur(remMs)}`;
+  }
+  hero.note.textContent = `Includes ${SWITCH_BUFFER * 100}% buffer for switching`;
+}
+
+let historyKey = '';
+function renderHistory() {
+  const key = JSON.stringify(state.history);
+  if (key === historyKey) return;
+  historyKey = key;
+  $('historyPanel').hidden = !state.history.length;
+  $('history').innerHTML = state.history.map(h => {
+    const ok = h.dist >= h.target;
+    return `<tr><td>${fmtClock(h.start)}</td><td>${fmtM(h.dist)}</td><td>${fmtM(h.target)}</td>` +
+           `<td class="${ok ? 'good' : 'bad'}">${ok ? '✓' : '✗'}</td></tr>`;
+  }).reverse().join('');
+}
+
+// ---------- confetti ----------
+function celebrate() {
+  try { navigator.vibrate?.([200, 100, 200]); } catch {}
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = $('confetti'), ctx = c.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  c.width = innerWidth * dpr; c.height = innerHeight * dpr; ctx.scale(dpr, dpr);
+  const colors = ['#3fb950', '#58a6ff', '#d29922', '#f85149', '#bc8cff', '#ffffff'];
+  const parts = Array.from({ length: 180 }, () => ({
+    x: innerWidth / 2 + (Math.random() - .5) * 80, y: innerHeight * .35,
+    vx: (Math.random() - .5) * 14, vy: -Math.random() * 14 - 4,
+    r: Math.random() * Math.PI, vr: (Math.random() - .5) * .3,
+    w: 6 + Math.random() * 6, h: 4 + Math.random() * 4,
+    color: colors[Math.floor(Math.random() * colors.length)],
+  }));
+  const t0 = performance.now();
+  (function frame(t) {
+    const age = t - t0;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    ctx.globalAlpha = Math.max(0, 1 - Math.max(0, age - 3000) / 1500);
+    for (const p of parts) {
+      p.vy += .35; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+      ctx.fillStyle = p.color; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.cos(p.r * 3));
+      ctx.restore();
+    }
+    if (age < 4500) requestAnimationFrame(frame);
+    else ctx.clearRect(0, 0, innerWidth, innerHeight);
+  })(t0);
+}
+
+// ---------- init ----------
+load();
+writeCfg(state.cfg);
+if (state.anchor && Date.now() >= state.anchor) $('settings').hidden = true;
+$('applyBtn').onclick = apply;
+$('connectBtn').onclick = connect;
+$('demoBtn').onclick = toggleDemo;
+$('fixBtn').onclick = fixDistance;
+$('nextBtn').onclick = startNextNow;
+$('settingsBtn').onclick = () => { $('settings').hidden = !$('settings').hidden; };
+setInterval(render, 250);
+render();
+</script>
+</body>
+</html>
